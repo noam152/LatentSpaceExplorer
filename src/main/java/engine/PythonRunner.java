@@ -5,8 +5,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 
 /**
- * take care of the execution of external Python scripts.
- * the bridge between the Java engine and the Python data.
+ * Take care of the execution of external Python scripts.
+ * The bridge between the Java engine and the Python data.
  */
 public class PythonRunner {
 
@@ -15,7 +15,23 @@ public class PythonRunner {
      */
     public static class PythonExecutionException extends Exception {
         public PythonExecutionException(String message) {
-            super(message); // Pass the bad news to the main Exception class
+            super(message);
+        }
+    }
+
+    /**
+     * Helper method to determine the correct Python command based on the OS.
+     * This makes the code completely cross-platform out-of-the-box.
+     */
+    private String[] getPythonCommand() {
+        String os = System.getProperty("os.name").toLowerCase();
+
+        if (os.contains("win")) {
+            // Windows specific launcher
+            return new String[]{"py", "-3.12"};
+        } else {
+            // Linux and macOS standard command
+            return new String[]{"python3"};
         }
     }
 
@@ -24,11 +40,18 @@ public class PythonRunner {
      */
     public void runEmbedderScript() throws PythonExecutionException {
         try {
-            // Prepare the terminal command: "py -3.12 embedder.py"
-            ProcessBuilder pb = new ProcessBuilder("py", "-3.12", "embedder.py");
+            // 1. Get the environment-safe base command (e.g., ["py", "-3.12"] or ["python3"])
+            String[] baseCmd = getPythonCommand();
+
+            // 2. Build the full command array dynamically: base command + script name
+            String[] fullCmd = new String[baseCmd.length + 1];
+            System.arraycopy(baseCmd, 0, fullCmd, 0, baseCmd.length);
+            fullCmd[fullCmd.length - 1] = "embedder.py";
+
+            // 3. Pass the dynamic command to the ProcessBuilder
+            ProcessBuilder pb = new ProcessBuilder(fullCmd);
 
             // Merge standard error (stderr) into standard output (stdout)
-            // to capture Python crash tracebacks in a single readable stream.
             pb.redirectErrorStream(true);
 
             // Launch the external Python process
@@ -48,12 +71,14 @@ public class PythonRunner {
             int exitCode = p.waitFor();
 
             if (exitCode != 0) {
-                // Throw our custom exception containing the full Python error log
                 throw new PythonExecutionException("Python script failed with exit code " + exitCode + ".\nOutput:\n" + output.toString());
             }
 
         } catch (IOException | InterruptedException e) {
-            // Something blocked Java from even starting the process
+            // Handle InterruptedException correctly by restoring the interrupted status
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new PythonExecutionException("Failed to execute python process: " + e.getMessage());
         }
     }

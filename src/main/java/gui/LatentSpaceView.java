@@ -27,6 +27,7 @@ public class LatentSpaceView extends JPanel implements IObserver {
     private Consumer<String> onWordSelected; // A "box" to hold the action we want to run when a word is clicked.
     private List<ProjectedEntity> cachedProjectedEntities = new ArrayList<>();
     private boolean needsRecalculation = true; // Flag to trigger update only when necessary
+    private Consumer<String> onUserClickRequest;
 
     /**
      * Helper Class: ProjectedEntity
@@ -43,6 +44,10 @@ public class LatentSpaceView extends JPanel implements IObserver {
             this.screenY = screenY;
             this.depth = depth;
         }
+    }
+
+    public void setOnUserClickRequest(Consumer<String> listener) {
+        this.onUserClickRequest = listener;
     }
 
     public LatentSpaceView(SpaceManager spaceManager) {
@@ -126,18 +131,18 @@ public class LatentSpaceView extends JPanel implements IObserver {
     /**
      * Mouse Click Detection
      */
-    // Finds which word was clicked
     private void handleMouseClick(int mouseX, int mouseY) {
         String closestWord = null;
         double minDist = Double.MAX_VALUE;
 
-
+        // 1. Find the closest word
         for (ILatentEntity entity : spaceManager.getAllEntities()) {
-            if (entity.getPCAVector() == null) continue;// Skip words that don't have a mathematical vector
+            if (entity.getPCAVector() == null) continue; // Skip words that don't have a mathematical vector
 
             // Figure out exactly where this word is currently drawn on the screen
             double[] projected = transformVector(entity.getPCAVector());
-            // Translate Math (X,Y) to physical Screen Pixels (X gets true, Y gets 'false')
+
+            // Translate Math (X,Y) to physical Screen Pixels
             int screenX = getScreenCoordinate(projected[0], getWidth(), zoomLevel, true);
             int screenY = getScreenCoordinate(projected[1], getHeight(), zoomLevel, false);
 
@@ -149,17 +154,17 @@ public class LatentSpaceView extends JPanel implements IObserver {
                 minDist = dist;
                 closestWord = entity.getIdentifier();
             }
+        } // <-- THE FOR LOOP ENDS EXACTLY HERE
+
+        // 2. If the user clicked on empty space (missed all dots), ignore the click entirely!
+        if (closestWord == null) {
+            return;
         }
 
-        selectedWord = closestWord;
-
-        // Check if the "box" is not empty.
-        if (onWordSelected != null) {
-            // Run the action inside the box, passing it the word we just clicked.
-            onWordSelected.accept(selectedWord);
+        // 3. Delegate the click event to the MainWindow (which will handle the Undo history)
+        if (onUserClickRequest != null) {
+            onUserClickRequest.accept(closestWord);
         }
-
-        repaint();
     }
 
     /**
@@ -270,7 +275,12 @@ public class LatentSpaceView extends JPanel implements IObserver {
      * Search and Select. Finds a word in the engine and highlights it,
      */
     public ILatentEntity searchAndSelectWord(String searchWord) {
-        if (searchWord == null || searchWord.trim().isEmpty()) return null;
+        if (searchWord == null || searchWord.trim().isEmpty()) {
+            selectedWord = null; // Clear the current selection explicitly
+            if (onWordSelected != null) onWordSelected.accept(null); // Notify UI
+            repaint();
+            return null;
+        }
 
         ILatentEntity targetEntity = null;
 

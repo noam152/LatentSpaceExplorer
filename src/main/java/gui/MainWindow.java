@@ -1,5 +1,6 @@
 package gui;
 
+import history.SelectWordCommand;
 import model.ILatentEntity;
 import history.ChangeAxisCommand;
 import history.ChangeMetricCommand;
@@ -28,6 +29,7 @@ public class MainWindow extends JFrame implements IObserver {
     private LatentSpaceView view;
     private JTextArea txtNeighborsDisplay;
     private JSpinner spinX, spinY, spinZ;
+    private JTextField txtSearch;
 
     public MainWindow(LatentSpaceEngine SpaceEngine) {
         this.SpaceEngine = SpaceEngine;
@@ -48,10 +50,25 @@ public class MainWindow extends JFrame implements IObserver {
         view = new LatentSpaceView(SpaceEngine.getSpaceManager());
         add(view, BorderLayout.CENTER);
 
-        // Listen for user clicks and engine updates
-        view.setOnWordSelected(word -> refreshNeighborsDisplay(word));
+        // Listen for internal engine UI updates
+        view.setOnWordSelected(word -> updateSelectionUI(word));
+
+        // Listen to physical clicks on the 3D canvas and save them to Undo History
+        view.setOnUserClickRequest(clickedWord -> {
+            String oldWord = view.getSelectedWord();
+
+            // Prevent creating duplicate history if the user clicks the exact same word again
+            if ((oldWord == null && clickedWord == null) || (oldWord != null && oldWord.equals(clickedWord))) {
+                return;
+            }
+
+            // Create and execute the command via the CommandManager
+            ICommand selectCmd = new SelectWordCommand(view, oldWord, clickedWord);
+            SpaceEngine.getCommandManager().executeCommand(selectCmd);
+        });
+
         SpaceEngine.getSpaceManager().addObserver(this);
-        refreshNeighborsDisplay(null);
+        updateSelectionUI(null);
 
         // Assemble the right-side control dashboard
         JPanel controlPanel = createControlPanel();
@@ -103,15 +120,18 @@ public class MainWindow extends JFrame implements IObserver {
         searchPanel.setBorder(BorderFactory.createTitledBorder("Search Word"));
         searchPanel.setMaximumSize(new Dimension(320, 80)); //constrain the size
 
-        JTextField txtSearch = new JTextField(10);
+        txtSearch = new JTextField(10);
         JButton btnSearch = new JButton("Search");
         JCheckBox chkAutoCenter = new JCheckBox("Auto-Center", false);
 
-        btnSearch.addActionListener(e -> { //listener
+        btnSearch.addActionListener(e -> {
             String wordToFind = txtSearch.getText().trim();
             if (!wordToFind.isEmpty()) {
-                ILatentEntity foundWord = view.searchAndSelectWord(wordToFind);
-                // "Teleport" the camera to the word if the "auto-center" is active
+                String oldWord = view.getSelectedWord();
+                // Create the command with the old word and the newly typed word
+                ICommand selectCmd = new SelectWordCommand(view, oldWord, wordToFind);
+                SpaceEngine.getCommandManager().executeCommand(selectCmd);
+                ILatentEntity foundWord = SpaceEngine.getSpaceManager().getEntity(wordToFind);
                 if (foundWord != null && chkAutoCenter.isSelected()) {
                     view.zoomAndCenterOnEntity(foundWord);
                 }
@@ -517,17 +537,25 @@ public class MainWindow extends JFrame implements IObserver {
     }
 
     /**
-     * Refreshes the KNN text area when a new word is selected.
+     * Updates all UI components related to the currently selected word.
      */
-    private void refreshNeighborsDisplay(String word) {
+    private void updateSelectionUI(String word) {
+        // Update the search box text to match the currently selected word
+        if (txtSearch != null) {
+            txtSearch.setText(word != null ? word : "");
+        }
+
+        // If no word is selected, display instructions and stop execution
         if (word == null) {
             txtNeighborsDisplay.setText(" Click on a word to\n see its neighbors.");
             return;
         }
 
+        // Fetch the neighbors from the engine
         int k = SpaceEngine.getSpaceManager().getKNeighbors();
         List<ILatentEntity> neighbors = SpaceEngine.getSpaceManager().getKNearestNeighbors(word, k);
 
+        // Build the formatted text for the text area
         StringBuilder sb = new StringBuilder();
         sb.append(" Neighbors for '").append(word).append("':\n");
         sb.append(" ----------------------\n");
@@ -546,7 +574,7 @@ public class MainWindow extends JFrame implements IObserver {
     @Override
     public void update() {
         // Update the neighbor list based on the new engine state
-        refreshNeighborsDisplay(view.getSelectedWord());
+        updateSelectionUI(view.getSelectedWord());
 
         // Ensure the UI spinners match the actual internal engine axes (crucial for Undo)
         if (spinX != null && spinY != null && spinZ != null) {
