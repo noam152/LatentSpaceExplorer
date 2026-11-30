@@ -17,7 +17,7 @@ import java.util.jar.JarFile;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Run after packaging with mvn -Dtest=PackagedDatasetIT test. */
+/** Exercises the packaged artifacts during mvn verify. */
 class PackagedDatasetIT {
     private static final Path TARGET = Path.of("target").toAbsolutePath();
     private static final String ARTIFACT = "LatentSpaceExplorer-1.0-SNAPSHOT";

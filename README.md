@@ -48,4 +48,8 @@ Run `mvn package`, then launch `java -jar <path-to-the-jar-with-dependencies.jar
 
 To use external data, put both `full_vectors.json` and `pca_vectors.json` in the launch directory. A complete pair takes precedence over the bundle. A partial or invalid pair stops startup with an error.
 
-Regeneration is optional and requires Python with Gensim, NumPy, and scikit-learn. The first run can download the GloVe model. Run `python3 /path/to/embedder.py` (Windows: `py -3.12 C:\path\to\embedder.py`) **from the desired output directory**. The script writes both JSON files there. To regenerate and launch in one step, run the packaged application from the directory containing `embedder.py` and append `--regenerate-data`. Regeneration overwrites the pair in that directory.
+Run `mvn verify` to compile against Java 17, run headless unit tests, build both JARs, and check the packaged dataset.
+
+Optional regeneration uses Python 3 with the packages in `requirements.txt` (tested with Python 3.12). Install them into your chosen environment with `python -m pip install -r requirements.txt`. The first run can download the GloVe model. Run the script with that interpreter from the desired output directory. It overwrites both JSON files there.
+
+To regenerate and launch together, append `--regenerate-data` when launching from the directory containing `embedder.py`. Set `LATENTSPACE_PYTHON` to the interpreter executable to select a virtual environment. The defaults are `py -3` on Windows and `python3` elsewhere. See [third-party attribution](THIRD_PARTY.md) for dataset provenance.

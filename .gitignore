@@ -5,6 +5,16 @@ target/
 /full_vectors.json
 /pca_vectors.json
 
+# Local Python environments, caches and scratch files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.tmp
+*.swp
+*~
+
 ### IntelliJ IDEA ###
 .idea/
 *.iml

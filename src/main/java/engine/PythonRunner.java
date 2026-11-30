@@ -21,14 +21,18 @@ public class PythonRunner {
 
     /**
      * Helper method to determine the correct Python command based on the OS.
-     * This makes the code completely cross-platform out-of-the-box.
+     * An explicit interpreter may point into a virtual environment.
      */
     private String[] getPythonCommand() {
-        String os = System.getProperty("os.name").toLowerCase();
+        String interpreter = System.getenv("LATENTSPACE_PYTHON");
+        if (interpreter != null && !interpreter.isBlank()) {
+            return new String[]{interpreter};
+        }
+        String os = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT);
 
-        if (os.contains("win")) {
+        if (os.startsWith("windows")) {
             // Windows specific launcher
-            return new String[]{"py", "-3.12"};
+            return new String[]{"py", "-3"};
         } else {
             // Linux and macOS standard command
             return new String[]{"python3"};
@@ -40,7 +44,7 @@ public class PythonRunner {
      */
     public void runEmbedderScript() throws PythonExecutionException {
         try {
-            // 1. Get the environment-safe base command (e.g., ["py", "-3.12"] or ["python3"])
+            // Resolve the interpreter only for explicit regeneration.
             String[] baseCmd = getPythonCommand();
 
             // 2. Build the full command array dynamically: base command + script name
