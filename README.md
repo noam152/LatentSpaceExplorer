@@ -15,13 +15,12 @@ Natural Language Processing (NLP) models represent words as complex, high-dimens
 * **Semantic Scale (1D Projection):** Project the entire dictionary onto a single conceptual axis defined by two opposing words (e.g., mapping all words on a scale from *Good* to *Bad* or *Hot* to *Cold*).
 * **Dynamic Distance Metrics:** Switch instantly between **Euclidean Distance** (straight-line physical distance) and **Cosine Similarity** (directional angle) to see how different algorithms interpret the closeness between two concepts.
 * **Robust Undo System:** A fully integrated, Command-Pattern based history manager. Whether you are navigating through words in the 3D space, changing PCA axes, or switching distance metrics, you can seamlessly revert to your previous states with a click of a button.
-* **Cross-Platform Engine:** Built-in dynamic OS detection ensures the underlying Python data-processing engine executes seamlessly out-of-the-box on Windows, macOS, and Linux, without requiring manual environment configuration.
+* **Bundled dataset:** The application includes 5,000 GloVe embeddings and their PCA coordinates. Normal startup works offline with the bundled data.
 
 ## ⚙️ Prerequisites
 Before running the application, ensure you have the following installed:
 * **Java 17** or higher
-* **Python 3** (The application automatically detects your OS and uses the appropriate launcher, e.g., `py` for Windows or `python3` for Unix systems).
-* **Maven** (integrated into most IDEs)
+* **Maven** for building from source (integrated into most IDEs).
 
 ## 🚀 How to Run
 
@@ -42,3 +41,11 @@ This is the easiest way to ensure all dependencies and working directories are h
 1. Open the project in your IDE and allow Maven to sync dependencies.
 2. Navigate to `src/main/java/engine/Main.java`.
 3. Right-click the file and select **Run 'Main.main()'**.
+
+### Packaged application and datasets
+
+Run `mvn package`, then launch `java -jar <path-to-the-jar-with-dependencies.jar>` from any directory. The canonical dataset lives in `src/main/resources/` and is included in the JAR.
+
+To use external data, put both `full_vectors.json` and `pca_vectors.json` in the launch directory. A complete pair takes precedence over the bundle. A partial or invalid pair stops startup with an error.
+
+Regeneration is optional and requires Python with Gensim, NumPy, and scikit-learn. The first run can download the GloVe model. Run `python3 /path/to/embedder.py` (Windows: `py -3.12 C:\path\to\embedder.py`) **from the desired output directory**. The script writes both JSON files there. To regenerate and launch in one step, run the packaged application from the directory containing `embedder.py` and append `--regenerate-data`. Regeneration overwrites the pair in that directory.

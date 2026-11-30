@@ -15,7 +15,9 @@ public class Main {
         LatentSpaceEngine engine = new LatentSpaceEngine(); // Create the core application engine
 
         try {
-            // Step 1: Initialize the core logic layer (data loading, Python execution, math setup)
+            if (args.length == 1 && "--regenerate-data".equals(args[0])) {
+                new PythonRunner().runEmbedderScript();
+            }
             engine.initialize();
 
             // Step 2: Launch the GUI on the Event Dispatch Thread (EDT) for thread safety
@@ -25,9 +27,7 @@ public class Main {
             });
 
         } catch (Exception e) {
-            // Error handling if the engine fails to start (Python crash, missing files)
-            System.err.println("Failed to start system: " + e.getMessage());
-            e.printStackTrace();
+            throw new IllegalStateException("Failed to start system: " + e.getMessage(), e);
         }
     }
 }

@@ -1,60 +1,43 @@
 package engine;
 
-import model.ILatentEntity;
 import history.CommandManager;
+import model.ILatentEntity;
 
-import java.io.File;// Java library to interact with physical files on the hard drive.
-import java.io.IOException; //Handles errors that might occur during file reading/writing.
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.List;
 
-/**
- * LatentSpaceEngine is the core backbone of the application.
- * It coordinates the initialization pipeline (Python execution, data loading)
- * and serves as the central access point for the UI to interact with the system's logic.
- */
+/** Loads the vocabulary and exposes the application's space and command managers. */
 public class LatentSpaceEngine {
+    private final SpaceManager spaceManager = new SpaceManager();
+    private final CommandManager commandManager = new CommandManager();
+    private final GsonDataLoader dataLoader = new GsonDataLoader();
 
-    private SpaceManager spaceManager;
-    private CommandManager commandManager;
-    private PythonRunner pythonRunner;
-    private GsonDataLoader dataLoader;
-
-    public LatentSpaceEngine() {
-        this.spaceManager = new SpaceManager();
-        this.commandManager = new CommandManager();
-        this.pythonRunner = new PythonRunner();
-        this.dataLoader = new GsonDataLoader();
+    public void initialize() throws IOException {
+        initialize(Path.of(""));
     }
 
-    /**
-     * Wakes up the application.
-     * Checks for cached data to optimize startup time, triggers Python generation if missing,
-     * and loads the entities into the main SpaceManager memory.
-     */
-    public void initialize() throws PythonRunner.PythonExecutionException, IOException {
-
-        // File paths for the expected data files
-        File fullVectorsFile = new File("full_vectors.json");
-        File pcaVectorsFile = new File("pca_vectors.json");
-
-        // Optimization - Check if data is already cached on disk
-        if (fullVectorsFile.exists() && pcaVectorsFile.exists()) {
-            System.out.println("Step 1: JSON files already exist. Skipping Python execution! (Speed Boost)");
+    /** A local pair overrides the bundle. A partial override is a configuration error. */
+    void initialize(Path directory) throws IOException {
+        Path full = directory.resolve(GsonDataLoader.FULL_FILE);
+        Path pca = directory.resolve(GsonDataLoader.PCA_FILE);
+        List<ILatentEntity> data;
+        if (Files.notExists(full, LinkOption.NOFOLLOW_LINKS) && Files.notExists(pca, LinkOption.NOFOLLOW_LINKS)) {
+            data = dataLoader.loadResources("/" + GsonDataLoader.FULL_FILE, GsonDataLoader.PCA_FILE);
+            System.out.println("Loaded bundled embedding data.");
         } else {
-            // Data is missing, trigger the external Python script to generate it
-            System.out.println("Step 1: Running Python script to generate data (this may take a minute)...");
-            pythonRunner.runEmbedderScript();
+            if (!Files.isRegularFile(full) || !Files.isRegularFile(pca)) {
+                throw new IOException("External embedding data requires both " + full.toAbsolutePath() + " and "
+                        + pca.toAbsolutePath() + " as regular files.");
+            }
+            data = dataLoader.loadEntities(full.toString(), pca.toString());
+            System.out.println("Loaded external embedding data from " + directory.toAbsolutePath());
         }
-
-        // Parse the generated JSON files into Java objects
-        System.out.println("Step 2: Loading data from JSON files...");
-        List<ILatentEntity> data = dataLoader.loadEntities("full_vectors.json", "pca_vectors.json");
-
-        // Step 3: Inject the parsed data into the central state manager
-        System.out.println("Step 3: Setting up the space...");
+        // Replace the previous vocabulary only after the complete pair has passed validation.
+        spaceManager.getAllEntities().clear();
         spaceManager.setEntities(data);
-
-        System.out.println("Engine initialized successfully and ready for research!");
     }
 
     public SpaceManager getSpaceManager() {
