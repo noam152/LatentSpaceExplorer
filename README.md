@@ -1,5 +1,7 @@
 # LatentSpaceExplorer
 
+[![Verify](https://github.com/noam152/LatentSpaceExplorer/actions/workflows/verify.yml/badge.svg?branch=master)](https://github.com/noam152/LatentSpaceExplorer/actions/workflows/verify.yml?query=branch%3Amaster)
+
 LatentSpaceExplorer is an interactive Java desktop application for exploring pretrained GloVe word embeddings through 2D and 3D visualization, semantic similarity, and vector arithmetic.
 
 The application combines 100-dimensional word embeddings, PCA-based dimensionality reduction, and an interactive Swing interface to explore semantic relationships across a vocabulary of 5,000 words.
@@ -84,7 +86,7 @@ Maven packages one canonical pair of embedding files from `src/main/resources`. 
 
 On Windows, `mvn verify` passed **45 headless unit tests and 2 packaged integration checks** using Temurin 17.0.21.1. Coverage includes distance and ranking behavior, cache invalidation, selection after canvas resizing, and invalid datasets. The integration checks compare packaged bytes with the canonical resources and initialize the assembled application from an empty external directory. [Test suite](src/test/java) · [Packaged checks](src/test/java/engine/PackagedDatasetIT.java)
 
-The GitHub Actions workflow is configured to run Maven verification with Java 17 on Ubuntu and Windows for pushes and pull requests targeting `master`. Remote execution has not yet been verified. [CI workflow](.github/workflows/verify.yml)
+GitHub Actions runs Maven verification on Ubuntu and Windows for pushes and pull requests targeting `master`. In the verified run, `mvn verify` passed all 45 unit tests and both packaged integration checks on each platform using Temurin Java 17. [Verified run](https://github.com/noam152/LatentSpaceExplorer/actions/runs/46423228050) · [CI workflow](.github/workflows/verify.yml)
 
 ## Optional dataset regeneration
 
