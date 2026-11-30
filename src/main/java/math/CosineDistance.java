@@ -3,6 +3,11 @@ package math;
 public class CosineDistance implements IDistanceStrategy {
 
     @Override
+    public boolean supportsResultCaching() {
+        return getClass() == CosineDistance.class;
+    }
+
+    @Override
     public double calculateDistance(double[] vector1, double[] vector2) {
 
         if (vector1.length != vector2.length) { // Failsafe

@@ -2,6 +2,11 @@ package math;
 
 public class EuclideanDistance implements IDistanceStrategy {
 
+    @Override
+    public boolean supportsResultCaching() {
+        return getClass() == EuclideanDistance.class;
+    }
+
     /**
      * Calculates the straight-line distance between two N-dimensional vectors.
      */

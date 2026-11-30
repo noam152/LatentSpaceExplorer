@@ -31,6 +31,23 @@ public class SpaceManager {
     private double rotationY = 0.0;
 
     private int kNeighbors = 5;
+    private NeighborQuery lastNeighborQuery;
+    private List<EmbeddingSnapshot> neighborInputs;
+
+    private record NeighborQuery(ILatentEntity target, String word, int k, List<ILatentEntity> results) {}
+    private record Candidate(ILatentEntity entity, double distance) {}
+
+    // Full vectors and identifiers can change through an entity without calling a manager setter.
+    private record EmbeddingSnapshot(ILatentEntity entity, String identifier, double[] vector) {
+        static EmbeddingSnapshot capture(ILatentEntity entity) {
+            double[] vector = entity.getFullVector();
+            return new EmbeddingSnapshot(entity, entity.getIdentifier(), vector == null ? null : vector.clone());
+        }
+
+        boolean isCurrent() {
+            return identifier.equals(entity.getIdentifier()) && Arrays.equals(vector, entity.getFullVector());
+        }
+    }
 
     public SpaceManager() {
         this.entities = new HashMap<>();
@@ -87,6 +104,7 @@ public class SpaceManager {
     }
 
     public void setKNeighbors(int kNeighbors) {
+        if (this.kNeighbors != kNeighbors) lastNeighborQuery = null;
         this.kNeighbors = kNeighbors;
         notifyObservers();
     }
@@ -98,6 +116,7 @@ public class SpaceManager {
     public IDistanceStrategy getCurrentStrategy() { return this.distanceMetric; }
 
     public void setStrategy(IDistanceStrategy newStrategy) {
+        lastNeighborQuery = null;
         this.distanceMetric = newStrategy;
         notifyObservers();
     }
@@ -106,6 +125,8 @@ public class SpaceManager {
 
     public void addEntity(ILatentEntity entity) {
         entities.put(entity.getIdentifier().toLowerCase(), entity);
+        neighborInputs = null;
+        lastNeighborQuery = null;
         projectionRevision++;
     }
 
@@ -155,26 +176,46 @@ public class SpaceManager {
 
     public List<ILatentEntity> getKNearestNeighbors(String word, int k) {
         ILatentEntity target = getEntity(word);
-        if (target == null) return new ArrayList<>();
+        if (target == null || k <= 0) {
+            lastNeighborQuery = null;
+            return new ArrayList<>();
+        }
 
-        // PriorityQueue acts as a min-heap based on distance from target
-        PriorityQueue<ILatentEntity> pq = new PriorityQueue<>((a, b) -> {
-            double distA = distanceMetric.calculateDistance(target.getFullVector(), a.getFullVector());
-            double distB = distanceMetric.calculateDistance(target.getFullVector(), b.getFullVector());
-            return Double.compare(distA, distB);
-        });
+        boolean cacheable = distanceMetric.supportsResultCaching();
+        if (cacheable) {
+            refreshNeighborInputs();
+            if (lastNeighborQuery != null && lastNeighborQuery.target == target && lastNeighborQuery.k == k
+                    && lastNeighborQuery.word.equalsIgnoreCase(word)) {
+                return new ArrayList<>(lastNeighborQuery.results);
+            }
+        }
 
+        // Keep the original offer and poll order. Equal distances have no secondary tie-breaker.
+        PriorityQueue<Candidate> pq = new PriorityQueue<>(Comparator.comparingDouble(Candidate::distance));
+        double[] targetVector = target.getFullVector();
         for (ILatentEntity entity : entities.values()) {
             if (!entity.getIdentifier().equalsIgnoreCase(word)) {
-                pq.add(entity);
+                double distance = distanceMetric.calculateDistance(targetVector, entity.getFullVector());
+                pq.add(new Candidate(entity, distance));
             }
         }
 
         List<ILatentEntity> result = new ArrayList<>();
         for (int i = 0; i < k && !pq.isEmpty(); i++) {
-            result.add(pq.poll());
+            result.add(pq.remove().entity);
         }
+        if (cacheable) lastNeighborQuery = new NeighborQuery(target, word, k, List.copyOf(result));
         return result;
+    }
+
+    private void refreshNeighborInputs() {
+        // The live values collection permits removals. All additions/replacements pass through addEntity.
+        if (neighborInputs != null && neighborInputs.size() == entities.size()
+                && neighborInputs.stream().allMatch(EmbeddingSnapshot::isCurrent)) {
+            return;
+        }
+        lastNeighborQuery = null;
+        neighborInputs = entities.values().stream().map(EmbeddingSnapshot::capture).toList();
     }
 
     public int getKNeighbors() { return kNeighbors; }
