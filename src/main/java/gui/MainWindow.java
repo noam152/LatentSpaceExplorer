@@ -6,6 +6,7 @@ import history.ChangeAxisCommand;
 import history.ChangeMetricCommand;
 import history.ICommand;
 import engine.LatentSpaceEngine;
+import engine.SpaceManager;
 import engine.IObserver;
 import math.CosineDistance;
 import math.EuclideanDistance;
@@ -103,7 +104,7 @@ public class MainWindow extends JFrame implements IObserver {
         panel.add(Box.createVerticalStrut(15));
         panel.add(createArithmeticPanel());
         panel.add(Box.createVerticalStrut(15));
-        panel.add(createCentroidPanel());
+        panel.add(createCentroidPanel(SpaceEngine.getSpaceManager()));
         panel.add(Box.createVerticalStrut(15));
         panel.add(createDistanceCalcPanel());
         panel.add(Box.createVerticalStrut(15));
@@ -385,7 +386,7 @@ public class MainWindow extends JFrame implements IObserver {
     }
 
     // Cluster Centroid Calculation Module
-    private JPanel createCentroidPanel() {
+    static JPanel createCentroidPanel(SpaceManager spaceManager) {
         JPanel centroidPanel = new JPanel();
         centroidPanel.setLayout(new BoxLayout(centroidPanel, BoxLayout.Y_AXIS));
         centroidPanel.setBorder(BorderFactory.createTitledBorder("Cluster Centroid"));
@@ -396,25 +397,26 @@ public class MainWindow extends JFrame implements IObserver {
         JTextField txtCentroidInput = new JTextField(20);
         txtCentroidInput.setMaximumSize(new Dimension(280, 25));
 
-        JLabel lblCentroidResult = new JLabel("Center: ?");
+        JLabel resultHeading = new JLabel("Closest Word to Centroid");
+        resultHeading.setAlignmentX(Component.CENTER_ALIGNMENT);
+        JLabel lblCentroidResult = new JLabel("?");
         lblCentroidResult.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JButton btnFindCenter = new JButton("Find Center");
+        JButton btnFindCenter = new JButton("Find Closest Word");
         btnFindCenter.setAlignmentX(Component.CENTER_ALIGNMENT);
         btnFindCenter.addActionListener(e -> {
             String input = txtCentroidInput.getText();
-            if (input == null || input.trim().isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Please enter at least one word.");
-                return;
-            }
-
-            // Split the input string into a list of words using Regex (comma separation)
             List<String> wordList = Arrays.asList(input.split("\\s*,\\s*"));
             try {
-                ILatentEntity centerEntity = SpaceEngine.getSpaceManager().calculateCentroid(wordList);
-                lblCentroidResult.setText("Center: " + (centerEntity != null ? centerEntity.getIdentifier() : "Not found"));
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, "Error finding centroid. Check if words exist.");
+                SpaceManager.CentroidResult result = spaceManager.analyzeCentroid(wordList);
+                lblCentroidResult.setText(result.closestWord() == null ? "No eligible word" : result.closestWord().getIdentifier());
+                if (!result.missingWords().isEmpty()) {
+                    JOptionPane.showMessageDialog(centroidPanel, "Missing words: " + String.join(", ", result.missingWords())
+                            + "\nOnly words found in the vocabulary were used.");
+                }
+            } catch (IllegalArgumentException ex) {
+                lblCentroidResult.setText("?");
+                JOptionPane.showMessageDialog(centroidPanel, ex.getMessage());
             }
         });
 
@@ -425,6 +427,7 @@ public class MainWindow extends JFrame implements IObserver {
         centroidPanel.add(Box.createVerticalStrut(10));
         centroidPanel.add(btnFindCenter);
         centroidPanel.add(Box.createVerticalStrut(10));
+        centroidPanel.add(resultHeading);
         centroidPanel.add(lblCentroidResult);
         centroidPanel.add(Box.createVerticalStrut(10));
         return centroidPanel;
@@ -511,17 +514,11 @@ public class MainWindow extends JFrame implements IObserver {
 
             int k = (Integer) spinScaleK.getValue();
 
-            if (w1.isEmpty() || w2.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Please enter two words.");
-                return;
+            try {
+                new SemanticScaleWindow(SpaceEngine.getSpaceManager(), w1, w2, k).setVisible(true);
+            } catch (IllegalArgumentException ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage());
             }
-
-            if (SpaceEngine.getSpaceManager().getEntity(w1) == null || SpaceEngine.getSpaceManager().getEntity(w2) == null) {
-                JOptionPane.showMessageDialog(this, "One or both words not found in dictionary.");
-                return;
-            }
-
-            new SemanticScaleWindow(SpaceEngine.getSpaceManager(), w1, w2, k).setVisible(true);
         });
 
         scalePanel.add(Box.createVerticalStrut(5));

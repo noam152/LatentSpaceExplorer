@@ -20,6 +20,7 @@ public class SpaceManager {
     private IDistanceStrategy distanceMetric;
     private List<IObserver> observers;
     private IProjectionState projectionState; // Default is 2D.
+    private long projectionRevision;
 
     // --- Viewport & Projection Settings ---
     private int xAxisIndex = 0;
@@ -57,11 +58,13 @@ public class SpaceManager {
 
     public void setRotationX(double rotationX) {
         this.rotationX = rotationX;
+        projectionRevision++;
         notifyObservers();
     }
 
     public void setRotationY(double rotationY) {
         this.rotationY = rotationY;
+        projectionRevision++;
         notifyObservers();
     }
 
@@ -79,6 +82,7 @@ public class SpaceManager {
         this.xAxisIndex = xAxis;
         this.yAxisIndex = yAxis;
         this.zAxisIndex = zAxis;
+        projectionRevision++;
         notifyObservers();
     }
 
@@ -102,6 +106,7 @@ public class SpaceManager {
 
     public void addEntity(ILatentEntity entity) {
         entities.put(entity.getIdentifier().toLowerCase(), entity);
+        projectionRevision++;
     }
 
     public void setEntities(List<ILatentEntity> newEntities) {
@@ -180,38 +185,47 @@ public class SpaceManager {
 
     public ILatentEntity calculateCentroid(List<String> words) {
         if (words == null || words.isEmpty()) return null;
+        return analyzeCentroid(words).closestWord();
+    }
 
+    public record CentroidResult(ILatentEntity closestWord, List<String> validWords, List<String> missingWords) {}
+
+    public CentroidResult analyzeCentroid(List<String> words) {
+        if (words == null || words.isEmpty()) {
+            throw new IllegalArgumentException("Enter at least one word.");
+        }
         double[] centroid = null;
-        int validWordsCount = 0; // counts how many words exist in our dictionary
-        List<ILatentEntity> excludeList = new ArrayList<>(); //our "blacklist"
+        List<ILatentEntity> excludeList = new ArrayList<>();
+        List<String> missingWords = new ArrayList<>();
 
         for (String w : words) {
-            ILatentEntity entity = getEntity(w.trim().toLowerCase());
-            if (entity != null && entity.getFullVector() != null) { // check if the word exists in our dictionary
-                double[] vec = entity.getFullVector();
-                // Initialize the array on the first valid word we find
-                if (centroid == null) {
-                    centroid = new double[vec.length];
-                }
-                // Sum up the values dimension by dimension
-                for (int i = 0; i < vec.length; i++) {
-                    centroid[i] += vec[i];
-                }
-                validWordsCount++;
-                excludeList.add(entity);
+            if (w == null || w.trim().isEmpty()) continue;
+            String word = w.trim();
+            ILatentEntity entity = getEntity(word);
+            if (entity == null || entity.getFullVector() == null) {
+                missingWords.add(word);
+                continue;
             }
+            double[] vec = entity.getFullVector();
+            if (centroid == null) centroid = new double[vec.length];
+            for (int i = 0; i < vec.length; i++) {
+                centroid[i] += vec[i];
+            }
+            excludeList.add(entity);
         }
 
-        if (validWordsCount == 0) {
-            throw new IllegalArgumentException("None of the words were found in the dictionary.");
+        if (centroid == null) {
+            if (missingWords.isEmpty()) throw new IllegalArgumentException("Enter at least one word.");
+            throw new IllegalArgumentException("No input words were found in the vocabulary: " + String.join(", ", missingWords));
         }
 
         // Divide the total sum by the number of words to get the average (the center)
         for (int i = 0; i < centroid.length; i++) {
-            centroid[i] /= validWordsCount;
+            centroid[i] /= excludeList.size();
         }
 
-        return findClosest(centroid, excludeList);
+        List<String> validWords = excludeList.stream().map(ILatentEntity::getIdentifier).toList();
+        return new CentroidResult(findClosest(centroid, excludeList), validWords, List.copyOf(missingWords));
     }
 
     /**
@@ -231,17 +245,25 @@ public class SpaceManager {
     }
 
     public Map<String, List<ProjectionResult>> getSemanticPoles(String w1, String w2, int k) {
+        if (w1 == null || w2 == null || w1.trim().isEmpty() || w2.trim().isEmpty()) {
+            throw new IllegalArgumentException("Enter two words for the semantic axis.");
+        }
+        w1 = w1.trim();
+        w2 = w2.trim();
         ILatentEntity entity1 = getEntity(w1);
         ILatentEntity entity2 = getEntity(w2);
 
-        // return empty lists if one of the words doesn't exist
         if (entity1 == null || entity2 == null) {
-            return Map.of("left", new ArrayList<>(), "right", new ArrayList<>());
+            throw new IllegalArgumentException("One or both anchor words were not found in the vocabulary.");
+        }
+        if (entity1 == entity2) {
+            throw new IllegalArgumentException("Choose two different words for the semantic axis.");
         }
 
         double[] v1 = entity1.getFullVector();
         double[] v2 = entity2.getFullVector();
         double[] axis = new double[v1.length];
+        boolean hasDirection = false;
 
         double scoreW1 = 0;
         double scoreW2 = 0;
@@ -249,10 +271,15 @@ public class SpaceManager {
         // Define the direction: Draw a line from w1 to w2 (axis = w2 - w1)
         for (int i = 0; i < v1.length; i++) {
             axis[i] = v2[i] - v1[i];
+            if (axis[i] != 0.0) hasDirection = true;
 
             // Calculating the dot product for the anchor words
             scoreW1 += v1[i] * axis[i];
             scoreW2 += v2[i] * axis[i];
+        }
+
+        if (!hasDirection) {
+            throw new IllegalArgumentException("These words have identical embeddings. Choose a different pair.");
         }
 
         List<ProjectionResult> allProjections = new ArrayList<>();
@@ -326,6 +353,11 @@ public class SpaceManager {
 
     public void setProjectionState(IProjectionState newState) {
         this.projectionState = newState;
+        projectionRevision++;
         notifyObservers(); // Tell the UI to redraw
+    }
+
+    public long getProjectionRevision() {
+        return projectionRevision;
     }
 }

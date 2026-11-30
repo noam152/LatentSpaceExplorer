@@ -17,18 +17,12 @@ public class SemanticScaleWindow extends JFrame {
 
     public SemanticScaleWindow(SpaceManager spaceManager, String w1, String w2, int k) {
 
-        if (spaceManager.getEntity(w1) == null || spaceManager.getEntity(w2) == null) {
-            JOptionPane.showMessageDialog(null, "One of the words is missing from the dictionary!");
-            return;
-        }
+        Map<String, List<ProjectionResult>> poles = spaceManager.getSemanticPoles(w1, w2, k);
 
         setTitle("Semantic Poles: " + w1 + " <---> " + w2);
         setSize(900, 500);
         setLocationRelativeTo(null); // Center on screen
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-
-        //  bring the filtered data from our updated Brain (SpaceManager)
-        Map<String, List<ProjectionResult>> poles = spaceManager.getSemanticPoles(w1, w2, k);
 
         // Extracting the scores of the anchor words from the map
         double scoreW1 = poles.get("anchor_left").get(0).getScore();

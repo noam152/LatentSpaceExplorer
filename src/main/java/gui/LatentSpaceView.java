@@ -27,6 +27,8 @@ public class LatentSpaceView extends JPanel implements IObserver {
     private Consumer<String> onWordSelected; // A "box" to hold the action we want to run when a word is clicked.
     private List<ProjectedEntity> cachedProjectedEntities = new ArrayList<>();
     private boolean needsRecalculation = true; // Flag to trigger update only when necessary
+    private int cachedWidth, cachedHeight;
+    private long cachedProjectionRevision;
     private Consumer<String> onUserClickRequest;
 
     /**
@@ -116,7 +118,6 @@ public class LatentSpaceView extends JPanel implements IObserver {
      */
     @Override
     public void update() {
-        needsRecalculation = true;
         repaint();
     }
 
@@ -139,15 +140,8 @@ public class LatentSpaceView extends JPanel implements IObserver {
         for (ILatentEntity entity : spaceManager.getAllEntities()) {
             if (entity.getPCAVector() == null) continue; // Skip words that don't have a mathematical vector
 
-            // Figure out exactly where this word is currently drawn on the screen
-            double[] projected = transformVector(entity.getPCAVector());
-
-            // Translate Math (X,Y) to physical Screen Pixels
-            int screenX = getScreenCoordinate(projected[0], getWidth(), zoomLevel, true);
-            int screenY = getScreenCoordinate(projected[1], getHeight(), zoomLevel, false);
-
-            // Calculate exact pixel distance between click and the word (Pythagoras)
-            double dist = Math.sqrt(Math.pow(mouseX - screenX, 2) + Math.pow(mouseY - screenY, 2));
+            ProjectedEntity point = projectToScreen(entity);
+            double dist = Math.sqrt(Math.pow(mouseX - point.screenX, 2) + Math.pow(mouseY - point.screenY, 2));
 
             // If it's close enough (< 15px) and the closest found so far, save it
             if (dist < 15 && dist < minDist) {
@@ -177,7 +171,8 @@ public class LatentSpaceView extends JPanel implements IObserver {
 
         // Only calculate math if something actually changed (Zoom, Pan, Axis)
         // If nothing changed, we skip the heavy loop and go straight to drawing.
-        if (needsRecalculation || cachedProjectedEntities.isEmpty()) {
+        if (needsRecalculation || cachedWidth != getWidth() || cachedHeight != getHeight()
+                || cachedProjectionRevision != spaceManager.getProjectionRevision()) {
             updateProjectionCache();
         }
 
@@ -347,6 +342,13 @@ public class LatentSpaceView extends JPanel implements IObserver {
         return selectedWord;
     }
 
+    private ProjectedEntity projectToScreen(ILatentEntity entity) {
+        double[] projected = transformVector(entity.getPCAVector());
+        int x = getScreenCoordinate(projected[0], getWidth(), zoomLevel, true);
+        int y = getScreenCoordinate(projected[1], getHeight(), zoomLevel, false);
+        return new ProjectedEntity(entity, x, y, projected[2]);
+    }
+
     /**
      * Converts math vectors to screen pixels and sorts them by depth.
      */
@@ -356,20 +358,15 @@ public class LatentSpaceView extends JPanel implements IObserver {
         for (ILatentEntity entity : spaceManager.getAllEntities()) {
             if (entity.getPCAVector() == null) continue;
 
-            // Transform the static PCA coordinates into dynamic view coordinates.
-            double[] projected = transformVector(entity.getPCAVector());
-
-            // Convert math coordinates to physical screen pixels
-            int screenX = getScreenCoordinate(projected[0], getWidth(), zoomLevel, true);
-            int screenY = getScreenCoordinate(projected[1], getHeight(), zoomLevel, false);
-
-            // Store in cache. Depth (projected[2]) is used for 3D sorting later.
-            cachedProjectedEntities.add(new ProjectedEntity(entity, screenX, screenY, projected[2]));
+            cachedProjectedEntities.add(projectToScreen(entity));
         }
 
         // Sort by depth so distant points are drawn first
         cachedProjectedEntities.sort((a, b) -> Double.compare(a.depth, b.depth));
 
+        cachedWidth = getWidth();
+        cachedHeight = getHeight();
+        cachedProjectionRevision = spaceManager.getProjectionRevision();
         needsRecalculation = false;
     }
 }
